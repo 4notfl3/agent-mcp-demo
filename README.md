@@ -64,13 +64,7 @@ uv sync
 ### 3. 运行
 
 ```bash
-# 方式一：直接运行 MCP Host
-cd not_mcp_learning
-python -m host.host
-
-# 方式二：使用 uv 运行
-uv run --directory not_mcp_learning python -m host.host
-```
+uv run host/host.py 
 
 ## 核心组件
 
