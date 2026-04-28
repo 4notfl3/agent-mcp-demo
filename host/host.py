@@ -10,7 +10,7 @@ from mcp.client.stdio import stdio_client, StdioServerParameters
 from mcp.client.session import ClientSession
 from llm.run_llm import run_llm
 
-CONFIG_FILE_PATH = "host/mcp_config.json" 
+CONFIG_FILE_PATH = "host/mcp_config.json"
 SYSTEM_PROMPT_PATH = "host/sys_prompt.md"
 
 class MCPClientManager:
@@ -78,6 +78,67 @@ class MCPClientManager:
             except Exception as e:
                 print(f"[{name}] 连接错误: {type(e).__name__} - {e}")
 
+    def _parse_tool_call(self, llm_res: str):
+        """解析 LLM 输出中的工具调用，支持两种 XML 格式。
+
+        格式1（嵌套）:
+            <get_weather_now>
+                <longitude>116.41</longitude>
+                <latitude>39.92</latitude>
+            </get_weather_now>
+
+        格式2（扁平）:
+            <tool_name>get_weather_now</tool_name>
+            <longitude>116.41</longitude>
+            <latitude>39.92</latitude>
+
+        返回: (tool_name, arguments_dict) 或 (None, {})
+        """
+        xml_pattern = r"<(\w+)>([\s\S]*?)</\1>"
+        all_matches = re.findall(xml_pattern, llm_res)
+
+        blacklist = {"thinking", "tool_result"}
+
+        # ========== 策略1：检测嵌套格式 ==========
+        # 找到第一个包含子标签的非黑名单标签，视为工具名
+        for tag_name, tag_content in all_matches:
+            tag_name_lower = tag_name.strip().lower()
+            if tag_name_lower in blacklist:
+                continue
+            tag_content = tag_content.strip()
+            if not tag_content:
+                continue
+
+            # 检查内容中是否包含子标签
+            arg_matches = re.findall(xml_pattern, tag_content)
+            if arg_matches:
+                arguments = {key.strip(): value.strip() for key, value in arg_matches}
+                return tag_name.strip(), arguments
+
+        # ========== 策略2：检测扁平格式 ==========
+        # 找 <tool_name>xxx</tool_name>，然后收集同级的参数标签
+        tool_name = None
+        arguments = {}
+
+        for tag_name, tag_content in all_matches:
+            tag_name_lower = tag_name.strip().lower()
+            if tag_name_lower in blacklist:
+                continue
+            tag_content = tag_content.strip()
+            if not tag_content:
+                continue
+
+            if tag_name_lower == "tool_name":
+                tool_name = tag_content
+            elif tool_name is not None:
+                # 已经找到了 tool_name，后续标签都是参数
+                arguments[tag_name.strip()] = tag_content
+
+        if tool_name:
+            return tool_name, arguments
+
+        return None, {}
+
     async def chat_loop(self):
         # 持续接收用户输入并调用 LLM
         if not hasattr(self, 'sessions') or not self.sessions:
@@ -103,13 +164,14 @@ class MCPClientManager:
                     "--------------------"
                 )
                 tools_str_list.append(tool_desc)
-        
+
         final_system_prompt = f"""
 {sys_prompt}
 
 # 可用工具列表
 {chr(10).join(tools_str_list)}
         """
+
 
         print("\n所有服务连接完毕! 输入你的问题 (输入 'quit' 退出):\n")
 
@@ -138,44 +200,16 @@ class MCPClientManager:
                     print(f"[Host] LLM 调用发生错误: {e}")
                     break
 
-                # 核心解析逻辑：找出所有 XML 块，过滤掉 thinking 标签
-                xml_pattern = r"<(\w+)>([\s\S]*?)</\1>"
-                all_matches = re.findall(xml_pattern, llm_res)
-                
-                real_tool_name = None
-                real_arguments = {}
-                
-                # 遍历找到的所有 XML 块，寻找真正的工具调用
-                for tag_name, tag_content in all_matches:
-                    tag_name = tag_name.strip().lower()
-                    tag_content = tag_content.strip()
-                    
-                    # 跳过黑名单标签
-                    blacklist = ["thinking"]
-                    if tag_name in blacklist:
-                        continue
-                        
-                    # 跳过空标签
-                    if not tag_content:
-                        continue
-                        
-                    # 找到了疑似工具,提取里面的子标签作为参数
-                    arg_pattern = r"<(\w+)>([\s\S]*?)</\1>"
-                    arg_matches = re.findall(arg_pattern, tag_content)
-                    
-                    # 简单校验:如果里面有子标签,才认定它是工具
-                    if arg_matches:
-                        real_tool_name = tag_name
-                        real_arguments = {key: value.strip() for key, value in arg_matches}
-                        break # 找到第一个合法工具就停止查找
+                # 使用新的解析方法（支持嵌套 + 扁平两种格式）
+                real_tool_name, real_arguments = self._parse_tool_call(llm_res)
 
                 # 根据查找结果执行对应逻辑
                 if real_tool_name:
                     print(f"\n[Host] 检测到工具调用 (第 {round_idx + 1} 轮): {real_tool_name}({json.dumps(real_arguments, ensure_ascii=False)})")
-                    
+
                     # 调用 execute_tool 执行
                     tool_result = await self.execute_tool(real_tool_name, real_arguments)
-                    
+
                     if tool_result:
                         # 提取 MCP 返回对象里的纯文本
                         result_text = ""
@@ -187,9 +221,9 @@ class MCPClientManager:
                                     result_text += str(item)
                         else:
                             result_text = str(tool_result)
-                            
+
                         print(f"[Host] 工具返回结果: {result_text[:300]}{'...' if len(result_text) > 300 else ''}")
-                        
+
                         # 拼装下一轮的 prompt,把数据喂回给 LLM
                         current_prompt = f"""用户最初的问题: {user_msg}
 我帮你调用了工具 {real_tool_name}，返回的真实结果如下：
@@ -204,7 +238,7 @@ class MCPClientManager:
                         print(f"[LLM 原始输出]: {llm_res.strip()}")
                         final_answer_found = True
                         break
-                        
+
                 else:
                     # 没有找到任何工具调用,说明 LLM 直接给出了最终文本回答
                     print(f"\nLLM: {llm_res.strip()}")
@@ -226,7 +260,7 @@ class MCPClientManager:
                     # 调用 MCP Server 的工具，并等待结果
                     result = await session.call_tool(tool_name, arguments=arguments)
                     return result
-        
+
         print(f"[Host] 错误: 找不到名为 {tool_name} 的工具")
         return None
 
@@ -243,7 +277,7 @@ class MCPClientManager:
 
 async def main():
     manager = MCPClientManager()
-    
+
     try:
         # 启动并连接所有服务
         await manager.connect_servers()

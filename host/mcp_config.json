@@ -5,10 +5,10 @@
       "timeout": 60,
       "command": "python",
       "args": [
-        "E:/gitlab/mcp_learning/mcp_logger.py",
+        "mcp_logger.py",
         "uv",
         "--directory",
-        "E:/gitlab/mcp_learning/mcp",
+        "mcp",
         "run",
         "weather.py"
       ],
@@ -19,12 +19,26 @@
       "timeout": 60,
       "command": "python",
       "args": [
-        "E:/gitlab/mcp_learning/mcp_logger.py",
+        "mcp_logger.py",
         "uv",
         "--directory",
-        "E:/gitlab/mcp_learning/mcp",
+        "mcp",
         "run",
         "weather.py"
+      ],
+      "transportType": "stdio"
+    },
+    "weather-cn": {
+      "disabled": false,
+      "timeout": 60,
+      "command": "python",
+      "args": [
+        "mcp_logger.py",
+        "uv",
+        "--directory",
+        "mcp",
+        "run",
+        "weather_server.py"
       ],
       "transportType": "stdio"
     }
