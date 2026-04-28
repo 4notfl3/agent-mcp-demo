@@ -65,6 +65,7 @@ uv sync
 
 ```bash
 uv run host/host.py 
+```
 
 ## 核心组件
 
