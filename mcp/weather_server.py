@@ -7,7 +7,7 @@ mcp = FastMCP("weather-cn", log_level="ERROR")
 
 # ========== 配置 ==========
 # 中国气象局官方 API（完全免费，无需 API Key）
-CMA_API_BASE = "https://weather.cma.cn/api"
+CMA_API_BASE = "http://weather.cma.cn/api"
 
 
 async def make_cma_request(url: str) -> dict[str, Any] | None:
@@ -20,13 +20,22 @@ async def make_cma_request(url: str) -> dict[str, Any] | None:
         try:
             response = await client.get(url, headers=headers, timeout=30.0)
             response.raise_for_status()
+            response.encoding = "gbk"
             data = response.json()
             # 中国气象局 API 使用 code 0 表示成功
             if data.get("code") != 0:
-                return {"_error": True, "_error_code": data.get("code"), "_error_msg": data.get("msg")}
+                return {
+                    "_error": True,
+                    "_error_code": data.get("code"),
+                    "_error_msg": data.get("msg"),
+                }
             return data
         except Exception as e:
-            return {"_error": True, "_error_code": str(type(e).__name__), "_error_msg": str(e)}
+            return {
+                "_error": True,
+                "_error_code": str(type(e).__name__),
+                "_error_msg": str(e),
+            }
 
 
 async def search_station(city_name: str) -> tuple[str, str] | None:
@@ -60,17 +69,17 @@ def format_now_weather(data: dict) -> str:
     now = data.get("now", {})
 
     return f"""
-📍 实时天气 - {location.get('name', '未知')}
-位置: {location.get('path', '未知')}
-温度: {now.get('temperature', '--')}°C
-体感温度: {now.get('feelst', '--')}°C
-风向: {now.get('windDirection', '未知')}
-风速: {now.get('windSpeed', '--')} m/s
-风力: {now.get('windScale', '--')}
-湿度: {now.get('humidity', '--')}%
-气压: {now.get('pressure', '--')} hPa
-降水量: {now.get('precipitation', '0')} mm
-更新时间: {data.get('lastUpdate', '未知')}
+📍 实时天气 - {location.get("name", "未知")}
+位置: {location.get("path", "未知")}
+温度: {now.get("temperature", "--")}°C
+体感温度: {now.get("feelst", "--")}°C
+风向: {now.get("windDirection", "未知")}
+风速: {now.get("windSpeed", "--")} m/s
+风力: {now.get("windScale", "--")}
+湿度: {now.get("humidity", "--")}%
+气压: {now.get("pressure", "--")} hPa
+降水量: {now.get("precipitation", "0")} mm
+更新时间: {data.get("lastUpdate", "未知")}
 """
 
 
@@ -86,10 +95,10 @@ def format_forecast(data: dict) -> str:
 
     for day in daily_list:
         result += f"""
-📅 {day.get('date', '未知日期')}
-  白天: {day.get('dayText', '未知')} / 夜间: {day.get('nightText', '未知')}
-  温度: {day.get('low', '--')}°C ~ {day.get('high', '--')}°C
-  风向: 白天 {day.get('dayWindDirection', '未知')} {day.get('dayWindScale', '--')} / 夜间 {day.get('nightWindDirection', '未知')} {day.get('nightWindScale', '--')}
+📅 {day.get("date", "未知日期")}
+  白天: {day.get("dayText", "未知")} / 夜间: {day.get("nightText", "未知")}
+  温度: {day.get("low", "--")}°C ~ {day.get("high", "--")}°C
+  风向: 白天 {day.get("dayWindDirection", "未知")} {day.get("dayWindScale", "--")} / 夜间 {day.get("nightWindDirection", "未知")} {day.get("nightWindScale", "--")}
 """
 
     result += f"\n更新时间: {data.get('lastUpdate', '未知')}"
@@ -153,7 +162,7 @@ async def get_weather_forecast(city: str, days: int = 3) -> str:
 
     # 截取指定天数
     if daily_list and days > 0:
-        weather_data["daily"] = daily_list[:min(days, 7)]
+        weather_data["daily"] = daily_list[: min(days, 7)]
 
     return format_forecast(weather_data)
 

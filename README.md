@@ -85,7 +85,12 @@ MCP 客户端管理器，负责：
 - `get_weather_now(city)` - 获取城市实时天气
 - `get_weather_forecast(city, days)` - 获取天气预报
 
-数据来源：中国气象局 API
+数据来源：中国气象局 API（`http://weather.cma.cn/api`，使用 HTTP 而非 HTTPS，因为 CMA 的 SSL 证书已过期）
+
+> ⚠️ **已知问题**：CMA 官网 SSL 证书已过期，且返回的中文编码格式不符标准。
+> 代码中的两个解决方案：
+> 1. 改用 HTTP 协议避免 SSL 验证失败
+> 2. 强制指定 `encoding='gbk'` 解决中文乱码
 
 ### LLM 调用 (`llm/run_llm.py`)
 
